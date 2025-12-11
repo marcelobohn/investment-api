@@ -1,0 +1,169 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Investment API",
+    "version": "1.0.0",
+    "description": "API para gerenciar investimentos com cálculo de ganhos composto e tributação progressiva."
+  },
+  "servers": [
+    { "url": "http://localhost:3000", "description": "Development" }
+  ],
+  "paths": {
+    "/api/investments": {
+      "post": {
+        "summary": "Create a new investment",
+        "tags": ["Investments"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "owner": { "type": "string", "example": "john" },
+                  "creation_date": { "type": "string", "format": "date", "example": "2024-01-15" },
+                  "amount": { "type": "number", "example": 1000, "description": "Must be positive" }
+                },
+                "required": ["owner", "creation_date", "amount"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Investment created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "owner": { "type": "string" },
+                    "initialAmount": { "type": "number" },
+                    "creationDate": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Invalid input (date in future, negative amount)" }
+        }
+      },
+      "get": {
+        "summary": "List investments by owner (paginated)",
+        "tags": ["Investments"],
+        "parameters": [
+          { "name": "owner", "in": "query", "required": true, "schema": { "type": "string" }, "example": "john" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of investments with pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/Investment" } },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": { "type": "integer" },
+                        "limit": { "type": "integer" },
+                        "total": { "type": "integer" },
+                        "pages": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "owner query param is required" }
+        }
+      }
+    },
+    "/api/investments/{id}": {
+      "get": {
+        "summary": "Get a specific investment with current balance",
+        "tags": ["Investments"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "ref_date", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Reference date for balance calculation (default: today)" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Investment details",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Investment" }
+              }
+            }
+          },
+          "404": { "description": "Investment not found" }
+        }
+      }
+    },
+    "/api/investments/{id}/withdraw": {
+      "post": {
+        "summary": "Withdraw an investment (full amount with taxes applied to gains)",
+        "tags": ["Investments"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "withdrawal_date": { "type": "string", "format": "date", "example": "2025-02-01", "description": "Must be between creation date and today" }
+                },
+                "required": ["withdrawal_date"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Withdrawal successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "owner": { "type": "string" },
+                    "initialAmount": { "type": "number" },
+                    "withdrawalDate": { "type": "string", "format": "date-time" },
+                    "withdrawnAmount": { "type": "number", "description": "Net amount after taxes" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Invalid withdrawal date (future, before creation, etc.)" },
+          "404": { "description": "Investment not found" },
+          "409": { "description": "Investment already withdrawn" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Investment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "owner": { "type": "string" },
+          "initialAmount": { "type": "number" },
+          "expectedBalance": { "type": "number", "description": "Initial amount + gains (or net amount if withdrawn)" },
+          "withdrawn": { "type": "boolean" },
+          "withdrawalDate": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      }
+    }
+  }
+}
